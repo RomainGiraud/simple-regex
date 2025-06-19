@@ -48,6 +48,7 @@ public:
     void SetInitialState(std::string_view name);
     void SetFinalStates(std::vector<std::string> finalStates);
 
+    bool Validate();
     bool Run(std::string_view str);
 
     void Print() const;

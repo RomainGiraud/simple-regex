@@ -65,8 +65,43 @@ void StateMachine::SetFinalStates(std::vector<std::string> finalStates)
   _finalStates = finalStates;
 }
 
+bool StateMachine::Validate()
+{
+  if (_states.find(_initialState) == _states.end())
+  {
+    fmt::println("Error: Initial state '{}' does not exist.", _initialState);
+    return false;
+  }
+
+  for (const auto& stateName : _finalStates)
+  {
+    if (_states.find(stateName) == _states.end())
+    {
+      fmt::println("Error: Final state '{}' does not exist.", stateName);
+      return false;
+    }
+  }
+
+  for (const auto& [name, state] : _states)
+  {
+    for (const auto& trans : state.GetTransitions())
+    {
+      if (_states.find(trans._toState) == _states.end())
+      {
+        fmt::println("Error: Transition in state '{}' to non-existent state '{}'.", name, trans._toState);
+        return false;
+      }
+    }
+  }
+
+  return true;
+}
+
 bool StateMachine::Run(std::string_view str)
 {
+  if (!Validate())
+    return false;
+
   struct RunningState
   {
     size_t index;
