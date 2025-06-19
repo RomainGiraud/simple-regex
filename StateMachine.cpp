@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <queue>
+#include <memory>
+#include <stack>
 
 #include <fmt/base.h>
 #include <fmt/ranges.h>
@@ -115,22 +117,28 @@ bool StateMachine::Run(std::string_view str)
     auto rs = queue.front();
     queue.pop();
 
+    char c = ' ';
     if (rs.index == str.size())
     {
-      if (std::find(_finalStates.begin(), _finalStates.end(), rs.state) == _finalStates.end())
+      if (std::find(_finalStates.begin(), _finalStates.end(), rs.state) != _finalStates.end())
       {
-        continue; // not a final state
+        fmt::println("[final] state: {}", rs.state);
+        return true;
       }
-      fmt::println("[final] state: {}", rs.state);
-      return true;
+
+      fmt::println("[not final] state: {}, check for empty transitions to a final state", rs.state);
+    }
+    else
+    {
+      c = str[rs.index];
     }
 
-    fmt::println("[current] state: {}, position: {}, char: {}", rs.state, rs.index, str[rs.index]);
+    fmt::println("[current] state: {}, position: {}, char: {}", rs.state, rs.index, c);
     const auto& currentState = _states.at(rs.state);
     for (const auto& trans : currentState.GetTransitions())
     {
       std::string toState;
-      if (trans.Accept(str[rs.index], rs.index, toState))
+      if (trans.Accept(c, rs.index, toState))
       {
         queue.emplace(rs.index, toState);
         fmt::println("[transition] from {} to {}, next index: {}", rs.state, toState, rs.index);
@@ -139,6 +147,28 @@ bool StateMachine::Run(std::string_view str)
   }
 
   return false;
+}
+
+void StateMachine::AddPrefix(const std::string& prefix)
+{
+  _initialState = prefix + _initialState;
+  for (auto& finalState : _finalStates)
+  {
+    finalState = prefix + finalState;
+  }
+
+  std::map<std::string, State> newStates;
+  for (auto& [name, state] : _states)
+  {
+    std::string newName = prefix + name;
+    state._name = newName;
+    for (auto& trans : state._transitions)
+    {
+      trans._toState = prefix + trans._toState;
+    }
+    newStates.emplace(newName, std::move(state));
+  }
+  _states = std::move(newStates);
 }
 
 void StateMachine::Print() const
@@ -161,23 +191,135 @@ void StateMachine::Print() const
   fmt::print("\n");
 }
 
-StateMachine StateMachine::FromRegex(const std::string& regex)
+class ExpressionNode
 {
-  StateMachine sm;
-  sm.SetInitialState("state_0");
+public:
+  virtual ~ExpressionNode() = default;
+  virtual StateMachine ToStateMachine() const = 0;
+};
 
-  for (size_t i = 0; i < regex.size(); ++i)
+class StringNode : public ExpressionNode
+{
+public:
+  StringNode(const std::string& value)
+    : _value(value)
+  {}
+
+  StateMachine ToStateMachine() const override
   {
-    char c = regex[i];
+    StateMachine sm;
+    sm.SetInitialState("string_0");
 
-    std::string stateName = "state_" + std::to_string(i);
+    for (size_t i = 0; i < _value.size(); ++i)
+    {
+      char c = _value[i];
+      std::string stateName = "string_" + std::to_string(i);
+      State& state = sm.AddState(stateName);
+      state.AddTransition(c, "string_" + std::to_string(i + 1));
+    }
+
+    std::string stateName = "string_" + std::to_string(_value.size());
     State& state = sm.AddState(stateName);
-    state.AddTransition(c, "state_" + std::to_string(i + 1));
+    sm.SetFinalStates({stateName});
+
+    return sm;
   }
 
-  std::string stateName = "state_" + std::to_string(regex.size());
-  State& state = sm.AddState(stateName);
-  sm.SetFinalStates({stateName});
+private:
+  std::string _value;
+};
 
-  return sm;
+class OrNode : public ExpressionNode
+{
+public:
+  OrNode(std::unique_ptr<ExpressionNode> left, std::unique_ptr<ExpressionNode> right)
+    : _left(std::move(left))
+    , _right(std::move(right))
+  {}
+
+  StateMachine ToStateMachine() const override
+  {
+    StateMachine leftSM = _left->ToStateMachine();
+    leftSM.AddPrefix("or_left-");
+    StateMachine rightSM = _right->ToStateMachine();
+    rightSM.AddPrefix("or_right-");
+
+    StateMachine sm;
+    sm.SetInitialState("or_initial");
+    sm.AddStateMachine(std::move(leftSM));
+    sm.AddStateMachine(std::move(rightSM));
+
+    // Add epsilon transitions from new initial state to both left and right initial states
+    auto& initialState = sm.AddState("or_initial");
+    initialState.AddTransition(leftSM.GetInitialState());
+    initialState.AddTransition(rightSM.GetInitialState());
+
+    // Set final states
+    auto& finalState = sm.AddState("or_final");
+    sm.SetFinalStates({"or_final"});
+    for (const auto& leftFinal : leftSM.GetFinalStates())
+    {
+      sm.GetStates().at(leftFinal).AddTransition("or_final");
+    }
+    for (const auto& rightFinal : rightSM.GetFinalStates())
+    {
+      sm.GetStates().at(rightFinal).AddTransition("or_final");
+    }
+
+    return sm;
+  }
+
+private:
+  std::unique_ptr<ExpressionNode> _left;
+  std::unique_ptr<ExpressionNode> _right;
+};
+
+void StateMachine::AddStateMachine(StateMachine&& sm)
+{
+  for (auto& [name, state] : sm._states)
+  {
+    _states.emplace(name, std::move(state));
+  }
+}
+
+std::vector<std::string> split(const std::string& s, const std::string& delimiter) {
+  std::vector<std::string> tokens;
+  size_t pos = 0, last = 0;
+  std::string token;
+  while ((pos = s.find(delimiter, last)) != std::string::npos) {
+    token = s.substr(last, pos - last);
+    tokens.push_back(token);
+    last = pos + delimiter.length();
+  }
+  tokens.push_back(s.substr(last));
+
+  return tokens;
+}
+
+StateMachine StateMachine::FromRegex(const std::string& regex)
+{
+  std::vector<std::string> tokens = split(regex, " ");
+  fmt::println("Tokens: {}", tokens);
+
+  std::stack<std::unique_ptr<ExpressionNode>> stack;
+
+  auto it = tokens.begin();
+  while (it != tokens.end())
+  {
+    if (*it == "|")
+    {
+      auto left = std::make_unique<StringNode>(++it != tokens.end() ? *it : "");
+      auto right = std::make_unique<StringNode>(++it != tokens.end() ? *it : "");
+      auto node = std::make_unique<OrNode>(std::move(left), std::move(right));
+      stack.push(std::move(node));
+    }
+    else
+    {
+      auto node = std::make_unique<StringNode>(*it);
+      stack.push(std::move(node));
+    }
+    ++it;
+  }
+
+  return stack.top()->ToStateMachine();
 }

@@ -26,36 +26,50 @@ private:
 
 class State {
 public:
-    State(const std::string& name);
-    State(const State& state) = delete;
+  State();
+  State(const std::string& name);
+  State(const State& state) = delete;
+  State(State&& state) noexcept
+    : _name(std::move(state._name))
+    , _transitions(std::move(state._transitions))
+  {}
 
-    template <typename... Args>
-    void AddTransition(Args&&... args)
-    {
-      _transitions.emplace_back(std::forward<Args>(args)...);
-    }
+  template <typename... Args>
+  void AddTransition(Args&&... args)
+  {
+    _transitions.emplace_back(std::forward<Args>(args)...);
+  }
 
-    const std::vector<Transition>& GetTransitions() const { return _transitions; }
+  const std::vector<Transition>& GetTransitions() const { return _transitions; }
 
 private:
-    std::string _name;
-    std::vector<Transition> _transitions;
+  std::string _name;
+  std::vector<Transition> _transitions;
+
+  friend class StateMachine;
 };
 
 class StateMachine {
 public:
-    State& AddState(const std::string& name);
-    void SetInitialState(std::string_view name);
-    void SetFinalStates(std::vector<std::string> finalStates);
+  State& AddState(const std::string& name);
+  void AddStateMachine(StateMachine&& sm);
+  void SetInitialState(std::string_view name);
+  void SetFinalStates(std::vector<std::string> finalStates);
 
-    bool Validate();
-    bool Run(std::string_view str);
+  bool Validate();
+  bool Run(std::string_view str);
 
-    void Print() const;
+  void AddPrefix(const std::string& prefix);
+  std::map<std::string, State>& GetStates() { return _states; }
+  const std::string& GetInitialState() const { return _initialState; }
+  const std::vector<std::string>& GetFinalStates() const { return _finalStates; }
 
-    static StateMachine FromRegex(const std::string& regex);
+  void Print() const;
+
+  static StateMachine FromRegex(const std::string& regex);
+
 private:
-    std::map<std::string, State> _states;
-    std::string _initialState;
-    std::vector<std::string> _finalStates;
+  std::map<std::string, State> _states;
+  std::string _initialState;
+  std::vector<std::string> _finalStates;
 };
