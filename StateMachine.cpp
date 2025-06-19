@@ -4,6 +4,7 @@
 #include <queue>
 
 #include <fmt/base.h>
+#include <fmt/ranges.h>
 
 Transition::Transition(std::string toState) // epsilon
   : _consume(false)
@@ -103,4 +104,45 @@ bool StateMachine::Run(std::string_view str)
   }
 
   return false;
+}
+
+void StateMachine::Print() const
+{
+  fmt::println("State Machine:");
+  fmt::println("  - Initial State: {}", _initialState);
+  fmt::println("  - Final States: {}", _finalStates);
+  fmt::println("  - States:");
+  for (auto& [name, state] : _states)
+  {
+    fmt::println("    - {}:", name);
+    for (const auto& trans : state.GetTransitions())
+    {
+      if (trans._char.has_value())
+        fmt::println("      - to {} with char {} (consume: {})", trans._toState, trans._char.value(), trans._consume ? "true" : "false");
+      else
+        fmt::println("      - to {} (consume: {})", trans._toState, trans._consume ? "true" : "false");
+    }
+  }
+  fmt::print("\n");
+}
+
+StateMachine StateMachine::FromRegex(const std::string& regex)
+{
+  StateMachine sm;
+  sm.SetInitialState("state_0");
+
+  for (size_t i = 0; i < regex.size(); ++i)
+  {
+    char c = regex[i];
+
+    std::string stateName = "state_" + std::to_string(i);
+    State& state = sm.AddState(stateName);
+    state.AddTransition(c, "state_" + std::to_string(i + 1));
+  }
+
+  std::string stateName = "state_" + std::to_string(regex.size());
+  State& state = sm.AddState(stateName);
+  sm.SetFinalStates({stateName});
+
+  return sm;
 }

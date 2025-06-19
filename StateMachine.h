@@ -6,6 +6,8 @@
 #include <string_view>
 #include <optional>
 
+class StateMachine;
+
 class Transition
 {
 public:
@@ -18,6 +20,8 @@ private:
   bool _consume;
   std::optional<char> _char;
   std::string _toState;
+
+  friend class StateMachine;
 };
 
 class State {
@@ -46,6 +50,9 @@ public:
 
     bool Run(std::string_view str);
 
+    void Print() const;
+
+    static StateMachine FromRegex(const std::string& regex);
 private:
     std::map<std::string, State> _states;
     std::string _initialState;
