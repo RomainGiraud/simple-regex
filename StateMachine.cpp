@@ -1,28 +1,49 @@
 #include "StateMachine.h"
 
 #include <algorithm>
+#include <queue>
 
 #include <fmt/base.h>
+
+Transition::Transition(std::string toState) // epsilon
+  : _consume(false)
+  , _char(std::nullopt)
+  , _toState(std::move(toState))
+{
+}
+
+Transition::Transition(char c, std::string toState)
+  : _consume(true)
+  , _char(c)
+  , _toState(std::move(toState))
+{
+}
+
+bool Transition::Accept(char c, size_t& newIndex, std::string& toState) const
+{
+  if (_char.has_value())
+  {
+    if (c != _char.value())
+    {
+      return false;
+    }
+
+    if (_consume) newIndex++;
+    toState = _toState;
+  }
+  else
+  {
+    // epsilon transition
+    if (_consume) newIndex++;
+    toState = _toState;
+  }
+
+  return true;
+}
 
 State::State(const std::string& name)
   : _name(name)
 {}
-
-void State::AddTransition(char c, std::string_view toState)
-{
-  _transitions.emplace(c, toState);
-  fmt::println("state {} to state {} with {}", _name, toState, c);
-}
-
-std::optional<std::string> State::TransitionTo(char c)
-{
-  if (_transitions.find(c) == _transitions.end())
-  {
-    //fmt::println("no transition found for {}: {}", c, _transitions);
-    return {};
-  }
-  return _transitions[c];
-}
 
 State& StateMachine::AddState(const std::string& name)
 {
@@ -45,32 +66,41 @@ void StateMachine::SetFinalStates(std::vector<std::string> finalStates)
 
 bool StateMachine::Run(std::string_view str)
 {
-  std::string current = _initialState;
-  size_t idx = 0;
-
-  while (true)
+  struct RunningState
   {
-    if (idx == str.size())
+    size_t index;
+    std::string state;
+  };
+  std::queue<RunningState> queue;
+  queue.emplace(0, _initialState);
+
+  while (!queue.empty())
+  {
+    auto rs = queue.front();
+    queue.pop();
+
+    if (rs.index == str.size())
     {
-      if (std::find(_finalStates.begin(), _finalStates.end(), current) == _finalStates.end())
+      if (std::find(_finalStates.begin(), _finalStates.end(), rs.state) == _finalStates.end())
       {
-        return false;
+        continue; // not a final state
       }
+      fmt::println("[final] state: {}", rs.state);
       return true;
     }
 
-    fmt::println("current state: {}, current char: {}", current, str[idx]);
-    auto& s = _states.at(current);
-    auto trans = s.TransitionTo(str[idx]);
-
-    if (!trans.has_value())
+    fmt::println("[current] state: {}, position: {}, char: {}", rs.state, rs.index, str[rs.index]);
+    const auto& currentState = _states.at(rs.state);
+    for (const auto& trans : currentState.GetTransitions())
     {
-      fmt::println("  -> no transition found");
-      return false;
+      std::string toState;
+      if (trans.Accept(str[rs.index], rs.index, toState))
+      {
+        queue.emplace(rs.index, toState);
+        fmt::println("[transition] from {} to {}, next index: {}", rs.state, toState, rs.index);
+      }
     }
-
-    current = trans.value();
-    fmt::println("  -> transition to state: {}", current);
-    ++idx;
   }
+
+  return false;
 }

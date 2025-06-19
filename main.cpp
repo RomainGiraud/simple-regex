@@ -9,10 +9,10 @@ int main()
   StateMachine sm;
 
   auto& s1 = sm.AddState("1");
-  s1.AddTransition('a', "2");
+  s1.AddTransition('a', std::string("2"));
 
   auto& s2 = sm.AddState("2");
-  s2.AddTransition('b', "3");
+  s2.AddTransition(Transition('b', "3"));
 
   auto& s3 = sm.AddState("3");
   s3.AddTransition('c', "4");

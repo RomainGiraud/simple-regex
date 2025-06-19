@@ -6,17 +6,36 @@
 #include <string_view>
 #include <optional>
 
+class Transition
+{
+public:
+  Transition(std::string toState); // epsilon
+  Transition(char c, std::string toState);
+
+  bool Accept(char c, size_t& newIndex, std::string& toState) const;
+
+private:
+  bool _consume;
+  std::optional<char> _char;
+  std::string _toState;
+};
+
 class State {
 public:
     State(const std::string& name);
     State(const State& state) = delete;
 
-    void AddTransition(char c, std::string_view toState);
-    std::optional<std::string> TransitionTo(char c);
+    template <typename... Args>
+    void AddTransition(Args&&... args)
+    {
+      _transitions.emplace_back(std::forward<Args>(args)...);
+    }
+
+    const std::vector<Transition>& GetTransitions() const { return _transitions; }
 
 private:
     std::string _name;
-    std::map<char, std::string> _transitions;
+    std::vector<Transition> _transitions;
 };
 
 class StateMachine {
